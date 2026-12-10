@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>رفیق‌چت</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0e1422;color:#eef2ff;font-family:Tahoma,Arial,sans-serif}.app{max-width:680px;margin:auto;min-height:100vh;padding:16px}.head{display:flex;align-items:center;gap:12px;padding:12px 0 18px;border-bottom:1px solid #2b354a}.logo{background:#7667f7;border-radius:15px;padding:12px;font-size:25px}.muted{color:#aab5cb;font-size:13px}.panel{background:#182236;border:1px solid #2a3650;border-radius:16px;padding:16px;margin-top:16px}input,button{font:inherit;border-radius:11px;padding:13px;border:1px solid #394762;background:#0f1728;color:#fff;width:100%;margin-top:8px}button{background:#7667f7;border:0;font-weight:bold;cursor:pointer}button.secondary{background:#2a3650}button:disabled{opacity:.5}.row{display:flex;gap:8px}.row>*{flex:1}.hidden{display:none!important}.status{font-size:13px;color:#aab5cb;margin-top:10px}.friends button{display:flex;justify-content:space-between;text-align:right;background:#222e45;margin-top:8px}.chatbox{height:48vh;overflow:auto;background:#101827;border-radius:12px;padding:10px;margin:12px 0}.bubble{max-width:85%;background:#293750;border-radius:12px;padding:10px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}.mine{background:#6558dc;margin-right:auto}.time{font-size:10px;color:#bbc4d8;margin-top:5px}.warn{color:#ffd28a;font-size:12px;line-height:1.8}
+</style></head><body><main class="app">
+<header class="head"><div class="logo">💬</div><div><h2 style="margin:0 0 6px">رفیق‌چت</h2><div class="muted">پیام‌رسان با اسم کاربری، بدون شماره تلفن</div></div></header>
+<section id="login" class="panel"><h3>اسمت رو انتخاب کن</h3><div class="muted">دوستت هم باید همین سایت آنلاین رو باز کنه و با اسم خودش وارد بشه.</div><input id="myName" maxlength="24" placeholder="مثلاً IlyaGamer"><button id="enter">ورود به رفیق‌چت</button><div id="loginStatus" class="status"></div></section>
+<section id="main" class="hidden">
+<div class="panel"><h3 style="margin-top:0">افزودن دوست</h3><div class="row"><input id="friendName" maxlength="24" placeholder="اسم دقیق دوستت"><button id="add">افزودن</button></div><div id="status" class="status">برای پیام دادن، هر دو نفر باید آنلاین باشند.</div><div class="warn">نسخهٔ نمایشی: پیام‌ها روی حافظهٔ سرور نگهداری می‌شوند و با خاموش شدن سرور پاک می‌شوند. برای استفادهٔ عمومی، احراز هویت و امنیت قوی‌تر لازم است.</div></div>
+<div class="panel"><h3 style="margin-top:0">دوستان / کاربران آنلاین</h3><div id="friends" class="friends muted">هنوز دوستی اضافه نشده.</div></div>
+<div id="chat" class="panel hidden"><h3 id="chatTitle" style="margin-top:0"></h3><div id="chatbox" class="chatbox"></div><div class="row"><input id="message" maxlength="1000" placeholder="پیامت رو بنویس..."><button id="send">ارسال</button></div></div>
+</section>
+</main><script src="/socket.io/socket.io.js"></script><script>
+const socket=io();let me="",active="",friends=new Set(),online=[];
+const $=id=>document.getElementById(id);
+function status(t){$("status").textContent=t}
+function drawFriends(){const el=$("friends");el.innerHTML="";const names=[...new Set([...friends,...online])].filter(n=>n!==me);if(!names.length){el.textContent="فعلاً کاربری آنلاین نیست. دوستت را دعوت کن همین سایت را باز کند.";return}names.forEach(n=>{const b=document.createElement("button");b.innerHTML="<span></span><span>باز کردن گفت‌وگو ←</span>";b.firstChild.textContent=n+(online.includes(n)?" · آنلاین":" · آفلاین");b.onclick=()=>openChat(n);el.appendChild(b)})}
+function openChat(n){active=n;$("chat").classList.remove("hidden");$("chatTitle").textContent="گفت‌وگو با "+n;$("chatbox").innerHTML="";socket.emit("openChat",n);$("message").focus()}
+function addBubble(m){if(!active||!((m.from===me&&m.to===active)||(m.from===active&&m.to===me)))return;const d=document.createElement("div");d.className="bubble "+(m.from===me?"mine":"");const t=document.createElement("div");t.textContent=m.text;const tm=document.createElement("div");tm.className="time";tm.textContent=(m.from===me?"شما":"‏"+m.from)+" · "+new Date(m.time).toLocaleTimeString("fa-IR",{hour:"2-digit",minute:"2-digit"});d.append(t,tm);$("chatbox").appendChild(d);$("chatbox").scrollTop=$("chatbox").scrollHeight}
+$("enter").onclick=()=>{const n=$("myName").value.trim();if(n.length<2){$("loginStatus").textContent="اسم باید حداقل دو حرف باشد.";return}socket.emit("register",n)};
+socket.on("registered",n=>{me=n;$("login").classList.add("hidden");$("main").classList.remove("hidden");status("وارد شدی با نام: "+me);});
+socket.on("notice",t=>{status(t);$("loginStatus").textContent=t});
+$("add").onclick=()=>{const n=$("friendName").value.trim();if(!n)return;socket.emit("addFriend",n)};
+socket.on("friendAdded",n=>{friends.add(n);$("friendName").value="";status(n+" اضافه شد.");drawFriends();openChat(n)});
+socket.on("onlineUsers",list=>{online=list;drawFriends()});
+socket.on("history",d=>{if(d.friend!==active)return;$("chatbox").innerHTML="";d.messages.forEach(addBubble)});
+function send(){const text=$("message").value.trim();if(!text||!active)return;socket.emit("sendMessage",{friend:active,text});$("message").value=""}
+$("send").onclick=send;$("message").addEventListener("keydown",e=>{if(e.key==="Enter")send()});
+socket.on("newMessage",m=>{if(m.from!==me)friends.add(m.from);addBubble(m);drawFriends()});
+</script></body></html>
